@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "name": "Barbatana",
+  "author": "dunkelhai",
+  "license": "CC-BY-4.0",
+  "description": "A small original pixel-art shark that swims along the Touch Bar.",
+  "pixelArt": true,
+  "facing": "right",
+  "states": {
+    "idle": {
+      "gifs": [
+        "idle.gif"
+      ],
+      "motion": "walk",
+      "speed": 16
+    },
+    "thinking": {
+      "gifs": [
+        "thinking.gif"
+      ],
+      "motion": "stay"
+    },
+    "working": {
+      "gifs": [
+        "working.gif"
+      ],
+      "motion": "walk",
+      "speed": 48
+    },
+    "happy": {
+      "gifs": [
+        "happy.gif"
+      ],
+      "motion": "stay"
+    },
+    "error": {
+      "gifs": [
+        "error.gif"
+      ],
+      "motion": "stay"
+    },
+    "waiting": {
+      "gifs": [
+        "waiting.gif"
+      ],
+      "motion": "stay"
+    },
+    "sleeping": {
+      "gifs": [
+        "sleeping.gif"
+      ],
+      "motion": "stay"
+    }
+  }
+}

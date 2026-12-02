@@ -1,0 +1,7 @@
+Barbatana — the default Finbar pack
+
+The GIFs in this folder are original pixel art drawn by tools/gen-default-pack.py.
+They are licensed under the Creative Commons Attribution 4.0 International
+License (CC BY 4.0): https://creativecommons.org/licenses/by/4.0/
+
+Attribution: "Barbatana" by dunkelhai and the Finbar contributors.

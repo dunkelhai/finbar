@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""Turns a PNG sprite sheet into a Finbar pack (transparent GIFs + pack.json).
+
+The sheet is a grid of equally sized frames, one row per state:
+
+    row 0: idle      [f0][f1][f2][f3]
+    row 1: working   [f0][f1][f2][f3][f4][f5]
+    ...
+
+Empty (fully transparent) frames at the end of a row are skipped, so rows can
+have different lengths.
+
+Example:
+    tools/make-pack sheet.png --frame 32x32 \\
+        --states idle,working,happy,error,waiting,thinking,sleeping \\
+        --fps 8 --name "My Pack" --author "me" --license CC-BY-4.0 \\
+        --out my-packs/my-pack
+
+Pixel art is scaled up by a whole number (nearest-neighbor) so it is as close
+as possible to the Touch Bar's 60 px height without blurring. Only the Python
+standard library is used.
+"""
+
+import argparse
+import json
+import os
+import re
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import pixelgif as pg  # noqa: E402
+
+TOUCH_BAR_PX = 60
+STATE_RE = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
+PACK_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+
+
+def parse_size(text):
+    match = re.fullmatch(r"(\d+)x(\d+)", text)
+    if not match:
+        raise argparse.ArgumentTypeError("use WIDTHxHEIGHT, e.g. 32x32")
+    return int(match.group(1)), int(match.group(2))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("sheet", help="PNG sprite sheet")
+    parser.add_argument("--frame", type=parse_size, required=True, help="frame size, e.g. 32x32")
+    parser.add_argument("--states", required=True, help="comma-separated state per row, e.g. idle,working,happy")
+    parser.add_argument("--frames", help="frames per row, e.g. 4,6,4 (default: until an empty frame)")
+    parser.add_argument("--fps", type=float, default=8, help="frames per second (default 8)")
+    parser.add_argument("--scale", type=int, help="integer upscale (default: fit the 60 px Touch Bar height)")
+    parser.add_argument("--out", required=True, help="output pack folder, e.g. my-packs/my-pack")
+    parser.add_argument("--name", help="pack display name (default: folder name)")
+    parser.add_argument("--author", default="unknown")
+    parser.add_argument("--license", default="CC-BY-4.0", help="SPDX license id of the art")
+    parser.add_argument("--facing", choices=["right", "left"], default="right", help="which way the art faces")
+    args = parser.parse_args()
+
+    pack_id = os.path.basename(os.path.normpath(args.out))
+    if not PACK_ID_RE.match(pack_id):
+        parser.error(f"output folder name '{pack_id}' must use letters, digits, '.', '_' or '-' (no spaces)")
+    states = [s.strip() for s in args.states.split(",") if s.strip()]
+    for s in states:
+        if not STATE_RE.match(s):
+            parser.error(f"'{s}' is not a valid state name (lowercase letters, digits, '-' and '_')")
+    if "idle" not in states:
+        parser.error("one of the rows must be 'idle' (it is the fallback for every other state)")
+    counts = None
+    if args.frames:
+        counts = [int(n) for n in args.frames.split(",")]
+        if len(counts) != len(states):
+            parser.error("--frames needs one number per state")
+    if not 0.5 <= args.fps <= 60:
+        parser.error("--fps must be between 0.5 and 60")
+
+    width, height, rows = pg.read_png(args.sheet)
+    fw, fh = args.frame
+    columns = width // fw
+    if columns == 0 or height // fh < len(states):
+        parser.error(f"the sheet is {width}x{height}: too small for {len(states)} rows of {fw}x{fh} frames")
+    factor = args.scale or max(1, TOUCH_BAR_PX // fh)
+
+    os.makedirs(args.out, exist_ok=True)
+    manifest_states = {}
+    for r, state in enumerate(states):
+        frames = []
+        limit = counts[r] if counts else columns
+        for c in range(min(limit, columns)):
+            frame = pg.crop(rows, c * fw, r * fh, fw, fh)
+            if counts is None and pg.is_empty(frame):
+                break
+            frames.append(pg.scale(frame, factor))
+        if not frames:
+            print(f"  {state}: no frames, skipped (it will fall back to idle)")
+            continue
+        path = os.path.join(args.out, f"{state}.gif")
+        pg.write_gif(path, frames, [1 / args.fps] * len(frames))
+        manifest_states[state] = {"gifs": [f"{state}.gif"]}
+        print(f"  {state}.gif  {len(frames)} frames, {fw * factor}x{fh * factor} px")
+
+    manifest = {
+        "schemaVersion": 1,
+        "name": args.name or pack_id,
+        "author": args.author,
+        "license": args.license,
+        "pixelArt": True,
+        "facing": args.facing,
+        "states": manifest_states,
+    }
+    with open(os.path.join(args.out, "pack.json"), "w") as f:
+        json.dump(manifest, f, indent=2)
+        f.write("\n")
+    print(f"Wrote {args.out}/pack.json. Install it with: finbar pack install {args.out}")
+
+
+if __name__ == "__main__":
+    main()
