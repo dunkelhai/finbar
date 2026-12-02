@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- The Control Strip disappeared while the stage was shown on macOS 26. The stage
+  is no longer bound to the Control Strip button unless `showControlStrip` is `false`.
+
 ## [0.1.0] - 2026-12-02
 
 ### Added

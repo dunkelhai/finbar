@@ -8,6 +8,8 @@ import AppKit
 ///
 /// - `+[NSTouchBar presentSystemModalTouchBar:placement:systemTrayItemIdentifier:]`
 ///   shows a touch bar over every app. Placement 0 keeps the Control Strip, 1 uses the full width.
+///   Passing a tray identifier ties the bar to the Control Strip button and, on recent
+///   macOS versions, hides the Control Strip — so it is passed only in full-width mode.
 /// - `+[NSTouchBar minimizeSystemModalTouchBar:]` / `dismissSystemModalTouchBar:` hide it again.
 /// - `+[NSTouchBarItem addSystemTrayItem:]` / `removeSystemTrayItem:` register the Control Strip button.
 /// - `DFRElementSetControlStripPresenceForIdentifier` (DFRFoundation) shows or hides that button.
@@ -35,7 +37,10 @@ enum PrivateTouchBar {
         guard let method = class_getClassMethod(NSTouchBar.self, presentSelector) else { return }
         typealias Present = @convention(c) (AnyObject, Selector, AnyObject, Int64, AnyObject?) -> Void
         let present = unsafeBitCast(method_getImplementation(method), to: Present.self)
-        present(NSTouchBar.self, presentSelector, touchBar, keepControlStrip ? 0 : 1, trayIdentifier.rawValue as NSString)
+        // Tested on macOS 26: binding the bar to the tray item hides the Control Strip
+        // whatever the placement, so the bar is bound only in full-width mode.
+        let tray: AnyObject? = keepControlStrip ? nil : trayIdentifier.rawValue as NSString
+        present(NSTouchBar.self, presentSelector, touchBar, keepControlStrip ? 0 : 1, tray)
     }
 
     static func minimize(_ touchBar: NSTouchBar) {

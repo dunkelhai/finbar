@@ -294,6 +294,9 @@ reloaded automatically when you save it. Missing keys use the defaults:
 
 - `stage.width`: width of the stage in points. The app region holds roughly
   600–700 pt with the Control Strip collapsed.
+- `stage.showControlStrip`: `true` keeps the Control Strip (brightness, volume, 🦈)
+  next to the stage; `false` gives the stage the whole Touch Bar. In full-width
+  mode the Control Strip is hidden, so the system "✕" is the way back.
 - `stage.reactToTouch`: tap the mascot to make it happy.
 - After changing `port` or `token`, run `finbar hooks install` again so the hooks use the new values.
 
@@ -339,7 +342,7 @@ Found a problem? See [SECURITY.md](SECURITY.md).
   checks for them at startup and exits with a clear message if they are missing.
 - On recent macOS versions the system may show its own "✕" close box at the
   left of the stage regardless of `showCloseBox`. Tapping it hides the stage,
-  and 🦈 brings it back.
+  and 🦈 in the Control Strip brings it back.
 - Finbar doesn't work on Macs without a Touch Bar. `--force` exists for development only.
 
 ## Troubleshooting
