@@ -5,6 +5,7 @@ import os
 extension NSTouchBarItem.Identifier {
     static let finbarStage = NSTouchBarItem.Identifier("io.github.dunkelhai.finbar.stage")
     static let finbarTray = NSTouchBarItem.Identifier("io.github.dunkelhai.finbar.tray")
+    static let finbarPicker = NSTouchBarItem.Identifier("io.github.dunkelhai.finbar.picker")
 }
 
 /// Owns everything while the app runs: config, packs, state machine, event
@@ -119,10 +120,89 @@ final class AppController: NSObject, NSApplicationDelegate, NSTouchBarDelegate {
     // MARK: Touch Bar
 
     func touchBar(_ touchBar: NSTouchBar, makeItemForIdentifier identifier: NSTouchBarItem.Identifier) -> NSTouchBarItem? {
-        guard identifier == .finbarStage else { return nil }
         let item = NSCustomTouchBarItem(identifier: identifier)
-        item.view = stage
+        switch identifier {
+        case .finbarStage: item.view = stage
+        case .finbarPicker: item.view = pickerView
+        default: return nil
+        }
         return item
+    }
+
+    // MARK: Pack picker
+
+    private lazy var pickerStack: NSStackView = {
+        let stack = NSStackView()
+        stack.orientation = .horizontal
+        stack.spacing = 6
+        return stack
+    }()
+
+    private lazy var pickerView: NSView = {
+        let scroll = NSScrollView()
+        scroll.hasHorizontalScroller = false
+        scroll.drawsBackground = false
+        scroll.documentView = pickerStack
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        scroll.widthAnchor.constraint(equalToConstant: CGFloat(config.stage.width)).isActive = true
+        return scroll
+    }()
+
+    private var pickerPacks: [String] = []
+    private var pickerTimeout: DispatchWorkItem?
+    private var isPickerOpen: Bool { touchBar.defaultItemIdentifiers == [.finbarPicker] }
+
+    private func openPicker() {
+        pickerStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        pickerPacks = discovery.packs.map(\.id)
+        pickerStack.addArrangedSubview(button("✕", action: #selector(closePicker)))
+        for (index, id) in pickerPacks.enumerated() {
+            let name = discovery.pack(id: id)?.manifest.name ?? id
+            let b = button(id == pack?.id ? "● \(name)" : name, action: #selector(pickPack(_:)))
+            b.tag = index
+            if id == pack?.id { b.bezelColor = .controlAccentColor }
+            pickerStack.addArrangedSubview(b)
+        }
+        pickerStack.addArrangedSubview(button("Hide", action: #selector(hideFromPicker)))
+        pickerStack.layoutSubtreeIfNeeded()
+        pickerStack.frame = NSRect(origin: .zero, size: pickerStack.fittingSize)
+        touchBar.defaultItemIdentifiers = [.finbarPicker]
+        schedulePickerTimeout()
+    }
+
+    private func button(_ title: String, action: Selector) -> NSButton {
+        NSButton(title: title, target: self, action: action)
+    }
+
+    private func schedulePickerTimeout() {
+        pickerTimeout?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.closePicker() }
+        pickerTimeout = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 15, execute: work)
+    }
+
+    @objc private func closePicker() {
+        pickerTimeout?.cancel()
+        touchBar.defaultItemIdentifiers = [.finbarStage]
+    }
+
+    @objc private func hideFromPicker() {
+        closePicker()
+        hide()
+    }
+
+    @objc private func pickPack(_ sender: NSButton) {
+        guard pickerPacks.indices.contains(sender.tag) else { return }
+        let id = pickerPacks[sender.tag]
+        closePicker()
+        guard id != pack?.id else { return }
+        config.pack = id
+        do {
+            try store.save(config)
+        } catch {
+            warn("Could not save the config: \(error)")
+        }
+        reloadIfChanged()
     }
 
     private func present() {
@@ -138,8 +218,15 @@ final class AppController: NSObject, NSApplicationDelegate, NSTouchBarDelegate {
         isPresented = false
     }
 
+    /// Control Strip button: shows the stage when hidden; otherwise toggles the pack picker.
     @objc private func trayTapped() {
-        isPresented ? hide() : present()
+        if !isPresented {
+            present()
+        } else if isPickerOpen {
+            closePicker()
+        } else {
+            openPicker()
+        }
     }
 
     private func stageTapped() {
@@ -248,20 +335,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSTouchBarDelegate {
 
     // MARK: Config and packs
 
-    private var builtInPacksDirectory: URL? {
-        if let resources = Bundle.main.resourceURL?.appendingPathComponent("Packs"),
-           FileManager.default.fileExists(atPath: resources.path) {
-            return resources
-        }
-        // Running from `swift run` / `.build`: use the repository's Packs folder.
-        let local = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("Packs")
-        return FileManager.default.fileExists(atPath: local.path) ? local : nil
-    }
-
     private func loadPacks() {
-        var user = [store.paths.userPacksDirectory]
-        if let extra = options.packsDir { user.append(URL(fileURLWithPath: extra)) }
-        discovery = PackLoader().discover(builtIn: builtInPacksDirectory.map { [$0] } ?? [], user: user)
+        discovery = Locations.discoverPacks(paths: store.paths, extra: options.packsDir)
         for failure in discovery.failures {
             warn("Skipping pack \(failure.directory.lastPathComponent): \(failure.error)")
         }

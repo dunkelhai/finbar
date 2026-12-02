@@ -26,7 +26,7 @@ public enum CLICommand: Equatable {
     case hooks(HookAction, dryRun: Bool)
     case packList
     case packUse(String)
-    case packNew(String)
+    case packNew(String, dir: String?)
     case packValidate(String)
     case packInstall(String, force: Bool)
     case configPath
@@ -62,7 +62,8 @@ public enum CLI {
                             Add --dry-run to install/uninstall to preview without writing.
       pack list             List packs (built-in and yours) and their states.
       pack use <id>         Switch to a pack (the running app picks it up in ~2 s).
-      pack new <id>         Create an empty pack in your packs folder to fill with GIFs.
+      pack new <id>         Create an empty pack in your packs folder to fill with GIFs
+                            (--dir <folder> to create it elsewhere, e.g. --dir my-packs).
       pack validate <path>  Check a pack folder and decode every GIF.
       pack install <path>   Copy a pack folder into your packs folder (--force to replace).
       config path           Print where config.json and your packs live.
@@ -105,15 +106,19 @@ public enum CLI {
     }
 
     static func parsePack(_ args: [String]) throws -> CLICommand {
-        let usage = "usage: finbar pack list | use <id> | new <id> | validate <path> | install <path> [--force]"
+        let usage = "usage: finbar pack list | use <id> | new <id> [--dir <folder>] | validate <path> | install <path> [--force]"
         guard let sub = args.first else { throw CLIError(usage) }
         let rest = Array(args.dropFirst())
         switch (sub, rest.count) {
         case ("list", 0): return .packList
         case ("use", 1): return .packUse(rest[0])
-        case ("new", 1):
+        case ("new", 1), ("new", 3):
             guard PackLoader.isValidID(rest[0]) else { throw CLIError("'\(rest[0])': use letters, digits, '.', '_' and '-' (no spaces)") }
-            return .packNew(rest[0])
+            if rest.count == 3 {
+                guard rest[1] == "--dir" else { throw CLIError(usage) }
+                return .packNew(rest[0], dir: rest[2])
+            }
+            return .packNew(rest[0], dir: nil)
         case ("validate", 1): return .packValidate(rest[0])
         case ("install", 1): return .packInstall(rest[0], force: false)
         case ("install", 2) where rest.contains("--force"):

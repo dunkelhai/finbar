@@ -47,10 +47,20 @@ case .version:
     print(FinbarInfo.version)
 case .send(let state):
     exit(Commands.send(state: state))
+case .hooks(let action, let dryRun):
+    exit(Commands.hooks(action, dryRun: dryRun))
+case .packList:
+    exit(Commands.packList())
+case .packUse(let id):
+    exit(Commands.packUse(id))
+case .packNew(let id, let dir):
+    exit(Commands.packNew(id, dir: dir))
+case .packValidate(let path):
+    exit(Commands.packValidate(path))
+case .packInstall(let path, let force):
+    exit(Commands.packInstall(path, force: force))
 case .configPath:
     let paths = AppPaths.standard()
     print("config: \(paths.configFile.path)")
     print("packs:  \(paths.userPacksDirectory.path)")
-default:
-    fail("this command is not implemented yet")
 }
