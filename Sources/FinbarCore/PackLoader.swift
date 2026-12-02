@@ -227,6 +227,11 @@ public struct PackLoader {
         public var packs: [Pack]
         public var failures: [(directory: URL, error: Error)]
 
+        public init(packs: [Pack], failures: [(directory: URL, error: Error)]) {
+            self.packs = packs
+            self.failures = failures
+        }
+
         public func pack(id: String) -> Pack? { packs.first { $0.id == id } }
     }
 

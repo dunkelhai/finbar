@@ -1,17 +1,54 @@
-import Foundation
+import AppKit
 import FinbarCore
 
-let usage = """
-Finbar \(FinbarInfo.version) — an animated mascot for the MacBook Pro Touch Bar.
+func runApp(_ options: RunOptions) -> Never {
+    let model = TouchBarSupport.currentModel()
+    if !options.force && !TouchBarSupport.hasTouchBar(model: model) {
+        Fatal.exit("""
+        This Mac (\(model)) does not have a Touch Bar. Finbar needs a MacBook Pro with a \
+        Touch Bar (2016–2022). Use --force to start anyway.
+        """, code: 2)
+    }
+    let missing = PrivateTouchBar.missingPieces
+    if !missing.isEmpty {
+        Fatal.exit("This version of macOS lacks the Touch Bar APIs Finbar needs: \(missing.joined(separator: ", ")).", code: 3)
+    }
+    if let bundleID = Bundle.main.bundleIdentifier,
+       NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).contains(where: { $0 != .current }) {
+        Fatal.exit("Finbar is already running.", code: 4)
+    }
 
-Usage: finbar [command] [options]
+    let app = NSApplication.shared
+    app.setActivationPolicy(.accessory)
+    let controller = AppController(options: options, paths: .standard())
+    app.delegate = controller
+    app.run()
+    exit(0)
+}
 
-Run `finbar help` for the full list of commands.
-"""
+func fail(_ message: String) -> Never {
+    FileHandle.standardError.write(Data(("error: " + message + "\n").utf8))
+    exit(1)
+}
 
-let args = Array(CommandLine.arguments.dropFirst())
-if args.first == "version" || args.first == "--version" {
+let command: CLICommand
+do {
+    command = try CLI.parse(Array(CommandLine.arguments.dropFirst()))
+} catch {
+    fail("\(error)")
+}
+
+switch command {
+case .run(let options):
+    runApp(options)
+case .help:
+    print(CLI.help)
+case .version:
     print(FinbarInfo.version)
-} else {
-    print(usage)
+case .configPath:
+    let paths = AppPaths.standard()
+    print("config: \(paths.configFile.path)")
+    print("packs:  \(paths.userPacksDirectory.path)")
+default:
+    fail("this command is not implemented yet")
 }
