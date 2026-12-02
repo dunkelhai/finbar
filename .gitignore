@@ -1,0 +1,12 @@
+.DS_Store
+/.build/
+/build/
+/.swiftpm/
+*.xcodeproj
+xcuserdata/
+__pycache__/
+*.pyc
+
+# Your personal packs live here and are never committed.
+/my-packs/*
+!/my-packs/README.md
