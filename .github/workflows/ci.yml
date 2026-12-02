@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          swift --version
+          xcodebuild -version
+
+      - name: Build universal app
+        run: make universal
+
+      - name: Check the app bundle
+        run: |
+          lipo -archs build/Finbar.app/Contents/MacOS/finbar | grep -q arm64
+          lipo -archs build/Finbar.app/Contents/MacOS/finbar | grep -q x86_64
+          codesign --verify --verbose build/Finbar.app
+          build/Finbar.app/Contents/MacOS/finbar version
+          build/Finbar.app/Contents/MacOS/finbar pack validate Packs/barbatana
+
+      - name: Unit tests
+        run: make test
+
+      - name: Default pack is reproducible
+        run: |
+          python3 tools/gen-default-pack.py Packs/barbatana
+          git diff --exit-code -- Packs
+
+      - name: make-pack round trip
+        run: |
+          tools/make-pack docs/barbatana-sheet.png --frame 48x30 \
+            --states idle,thinking,working,happy,error,waiting,sleeping \
+            --out "$RUNNER_TEMP/roundtrip" --author ci
+          build/Finbar.app/Contents/MacOS/finbar pack validate "$RUNNER_TEMP/roundtrip"
