@@ -155,7 +155,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSTouchBarDelegate {
             let states = DemoEventSource.order(packStates: pack?.stateNames ?? [])
             sources = [DemoEventSource(states: states)]
         } else {
-            sources = []
+            sources = [makeServer()]
         }
         for source in sources {
             do {
@@ -166,6 +166,29 @@ final class AppController: NSObject, NSApplicationDelegate, NSTouchBarDelegate {
                 Fatal.exit("Could not start event source '\(source.id)': \(error)")
             }
         }
+    }
+
+    private func makeServer() -> HTTPEventServer {
+        let server = HTTPEventServer(
+            port: config.port,
+            token: config.requireToken ? config.token : nil,
+            decoders: [ClaudeCodeDecoder(), GenericDecoder()]
+        )
+        let port = config.port
+        server.onReady = { result in
+            guard case .failure(let error) = result else { return }
+            DispatchQueue.main.async {
+                Fatal.exit("\(error). Is another Finbar running, or is port \(port) in use? Change \"port\" in config.json.")
+            }
+        }
+        return server
+    }
+
+    private func restartServer() {
+        guard !options.demo else { return }
+        sources.forEach { $0.stop() }
+        startSources()
+        say("Event server restarted on 127.0.0.1:\(config.port)")
     }
 
     private func handle(_ event: MascotEvent) {
@@ -297,6 +320,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSTouchBarDelegate {
 
     /// Hook for things that must restart when the config changes.
     private func configDidChange(from old: FinbarConfig) {
+        if old.port != config.port || old.token != config.token || old.requireToken != config.requireToken {
+            restartServer()
+        }
         if old.stage.showControlStrip != config.stage.showControlStrip, isPresented { present() }
         if old.stage.showCloseBox != config.stage.showCloseBox {
             PrivateTouchBar.showCloseBoxWhenFrontMost(config.stage.showCloseBox)

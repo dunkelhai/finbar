@@ -45,6 +45,8 @@ case .help:
     print(CLI.help)
 case .version:
     print(FinbarInfo.version)
+case .send(let state):
+    exit(Commands.send(state: state))
 case .configPath:
     let paths = AppPaths.standard()
     print("config: \(paths.configFile.path)")
